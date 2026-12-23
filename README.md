@@ -33,8 +33,20 @@ installed next to the built-in **EHEIM Digital** integration. Do not configure
 both against the same EHEIM hub at the same time: each maintains its own
 WebSocket connection.
 
-Config entries of versions before 1.0.0 are not migrated because the domain
-changed. Remove the old integration and add **EHEIM Alt** again.
+## Upgrading from versions before 1.0.0
+
+The domain changed from `eheimdigital_ledcontrol` to `eheimdigital_alt`. HACS and
+the Home Assistant Marketplace cannot update across this change, and the settings
+are not migrated:
+
+1. Note the entity IDs that your automations and dashboards use.
+2. Under **Settings > Devices & services**, delete
+   **EHEIM Digital LEDcontrol+**.
+3. Uninstall **EHEIM Digital LEDcontrol+** in HACS or the Marketplace.
+4. Install **EHEIM Alt** as described above, restart Home Assistant and add the
+   integration.
+5. Rename the new entities to the old entity IDs, or change your automations and
+   dashboards.
 
 ## Development
 

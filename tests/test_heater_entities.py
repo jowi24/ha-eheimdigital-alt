@@ -48,6 +48,8 @@ class FakeHeater:
         self.received: list[dict] = []
         self.connections = 0
         self.online = True
+        # Packets of other devices in the mesh, sent after connecting.
+        self.mesh_packets: list[dict] = []
 
     async def handle(self, request: web.Request) -> web.WebSocketResponse:
         """Answer requests and store new values, as the device does."""
@@ -55,6 +57,8 @@ class FakeHeater:
         await ws.prepare(request)
         self.connections += 1
         await ws.send_json(self.usrdta)
+        for mesh_packet in self.mesh_packets:
+            await ws.send_json(mesh_packet)
         async for msg in ws:
             if not self.online:
                 # Without power, the heater does not even confirm a disconnect.
@@ -62,6 +66,8 @@ class FakeHeater:
                     await asyncio.sleep(0.05)
                 return ws
             packet = json.loads(msg.data)
+            if packet["to"] in {mesh["from"] for mesh in self.mesh_packets}:
+                continue
             match packet["title"]:
                 case "GET_USRDTA":
                     await ws.send_json(self.usrdta)
@@ -353,5 +359,74 @@ def test_old_led_number_is_removed(env: Env) -> None:
             await env.setup()
             assert env.registry.async_get(old.entity_id) is None
             assert env.entity_id("light", "system_led") is not None
+
+    asyncio.run(run())
+
+
+def test_late_light_controller_is_added_once(env: Env) -> None:
+    """A light controller gets its entities once, after it has sent all its data."""
+    light = "00:00:00:00:00:04"
+    entities = (("light", f"{light}_0"), ("number", f"{light}_3_system_led"))
+    env.heater.mesh_packets = [
+        {
+            **USRDTA,
+            "from": light,
+            "name": "Light",
+            "version": 3,
+            "tankconfig": '["FRESH_PLANTS"]',
+            "power": '["34"]',
+        }
+    ]
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            hub = env.entry.runtime_data.hub
+            assert light in hub.devices
+            for platform, unique_id in entities:
+                assert not env.registry.async_get_entity_id(platform, DOMAIN, unique_id)
+
+            for packet in (
+                {"title": "CCV", "currentValues": [80, 80, 80]},
+                {"title": "CLOCK", "mode": "DAYCL_MODE"},
+                {"title": "CLOUD"},
+                {"title": "MOON"},
+                {"title": "ACCLIMATE"},
+            ):
+                await hub.parse_message({**packet, "from": light, "to": "USER"})
+            await env.settle()
+            for platform, unique_id in entities:
+                entity_id = env.registry.async_get_entity_id(
+                    platform, DOMAIN, unique_id
+                )
+                assert env.hass.states.get(entity_id) is not None
+
+    # The environment also fails if Home Assistant logs a duplicate unique ID.
+    asyncio.run(run())
+
+
+def test_diagnostics_are_redacted(env: Env) -> None:
+    """The diagnostics do not contain the email address or credentials."""
+    private = {
+        "emailAddr": "private-email",
+        "usrName": "private-user",
+        "api_usrName": "private-api-user",
+        "api_password": "private-api-password",
+    }
+    env.heater.usrdta.update(private)
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            from custom_components.eheimdigital_alt import diagnostics
+
+            data = await diagnostics.async_get_config_entry_diagnostics(
+                env.hass, env.entry
+            )
+            usrdta = data["data"][MAC]["usrdta"]
+            assert usrdta["name"] == "Heater"
+            for key in private:
+                assert usrdta[key] == "**REDACTED**"
+            assert "private-" not in repr(data)
 
     asyncio.run(run())

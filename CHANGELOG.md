@@ -16,7 +16,8 @@ All notable changes to this integration are listed here. The format is based on
 ### Changed
 
 - **Breaking:** the integration is now called EHEIM Alt and uses the domain
-  `eheimdigital_alt`. Remove the old integration and set it up again.
+  `eheimdigital_alt`. Updating in place is not possible, see "Upgrading" in the
+  README.
 - **Breaking:** the system LED of the thermocontrol+e is a light instead of a
   number, so change automations and dashboards that use it. Other devices keep
   the number entity.
@@ -33,6 +34,9 @@ All notable changes to this integration are listed here. The format is based on
 - Devices now apply a new system LED brightness, and Home Assistant shows it.
 - Entities become unavailable when the device does not answer for 30 seconds, for
   example without power. The integration connects again when the device is back.
+- The diagnostics no longer contain the email address and the API credentials.
+- Do not set up devices twice that send their data late. Home Assistant logged an
+  error about unique IDs.
 
 ## 0.1.5 - 2026-11-20
 
