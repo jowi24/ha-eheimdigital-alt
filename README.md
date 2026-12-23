@@ -41,4 +41,11 @@ changed. Remove the old integration and add **EHEIM Alt** again.
 The client library is vendored in `custom_components/eheimdigital_alt/lib/`. It
 is based on `eheimdigital` 1.7.1 with the changes listed above.
 
-Run the tests with `uvx --with aiohttp --with yarl pytest`.
+Run all tests, including those in a Home Assistant instance with a fake heater:
+
+```sh
+PYTHONPATH=. uvx --python 3.14 --with homeassistant==2026.12.3 --with zeroconf pytest
+```
+
+Without Home Assistant, `uvx --with aiohttp --with yarl pytest` runs only the
+tests of the client library.

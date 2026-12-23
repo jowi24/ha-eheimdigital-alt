@@ -3,72 +3,36 @@
 All notable changes to this integration are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 1.1.2 - 2026-12-22
-
-### Fixed
-
-- Entities become unavailable when the device does not answer for 30 seconds, for
-  example without power. Before, they kept their last values. The integration
-  connects again when the device is back.
-
-## 1.1.1 - 2026-12-22
-
-### Changed
-
-- The integration now needs Home Assistant 2026.11 or later.
-- Replace calls that stop working in Home Assistant 2027.11 and 2027.12.
-
-## 1.1.0 - 2026-12-22
-
-These changes apply to the thermocontrol+e heater.
-
-### Added
-
-- Water temperature sensor with long-term statistics.
-- Alert state sensor: no error, temperature too high or temperature too low.
-- Heating binary sensor.
-
-### Changed
-
-- **Breaking:** the system LED is a light instead of a number. The old number
-  entity is removed, so change automations and dashboards that use it. Other
-  devices keep the number entity.
-
-### Fixed
-
-- Temperature offsets are temperature differences. With US units, Home Assistant
-  showed an offset of -2 °C as 28.4 °F.
-- Heater numbers have their value and unit directly after the start.
-
-## 1.0.1 - 2026-12-22
-
-### Fixed
-
-- Devices now apply a new system LED brightness. Before, only the EHEIM web
-  interface showed the new value.
-
-## 1.0.0 - 2026-12-22
-
-### Fixed
-
-- Home Assistant shows a new system LED brightness after a change. Before, the
-  value stayed as it was at the start.
-
-## 0.2.0 - 2026-12-22
+## 1.0.0 - Unreleased
 
 ### Added
 
 - EHEIM icon and logo.
+- thermocontrol+e: water temperature sensor with long-term statistics.
+- thermocontrol+e: alert state sensor with no error, temperature too high or
+  temperature too low.
+- thermocontrol+e: heating binary sensor.
 
 ### Changed
 
 - **Breaking:** the integration is now called EHEIM Alt and uses the domain
   `eheimdigital_alt`. Remove the old integration and set it up again.
+- **Breaking:** the system LED of the thermocontrol+e is a light instead of a
+  number, so change automations and dashboards that use it. Other devices keep
+  the number entity.
+- The integration now needs Home Assistant 2026.11 or later.
+- Replace calls that stop working in Home Assistant 2027.11 and 2027.12.
 
 ### Fixed
 
 - The night temperature offset of the thermocontrol+e was 10 times too small when
-  it was read and set.
+  it was read and 10 times too large when it was set.
+- Temperature offsets are temperature differences. With US units, Home Assistant
+  showed an offset of -2 °C as 28.4 °F.
+- Heater numbers have their value and unit directly after the start.
+- Devices now apply a new system LED brightness, and Home Assistant shows it.
+- Entities become unavailable when the device does not answer for 30 seconds, for
+  example without power. The integration connects again when the device is back.
 
 ## 0.1.5 - 2026-11-20
 
