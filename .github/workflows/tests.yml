@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Keep this command the same as in the README.
+      - name: Run all tests
+        shell: bash
+        run: |
+          PYTHONPATH=. uvx --python 3.14 --with homeassistant==2026.12.3 --with zeroconf pytest -rs | tee pytest.log
+      # The Home Assistant tests skip themselves when Home Assistant is missing.
+      - name: Fail if tests were skipped
+        run: |
+          if grep -E '[0-9]+ skipped' pytest.log; then
+            echo "::error::Tests were skipped, so the Home Assistant tests may not have run."
+            exit 1
+          fi
