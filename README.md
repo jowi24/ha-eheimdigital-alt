@@ -1,7 +1,26 @@
 # EHEIM Alt for Home Assistant
 
-An alternative HACS custom integration for EHEIM Digital devices. It
-embeds the required EHEIM client library.
+A shared, maintained custom integration for EHEIM Digital devices. It is an
+alternative to the built-in **EHEIM Digital** integration and embeds the required
+EHEIM client library.
+
+## Devices
+
+This integration does not promise support for all EHEIM Digital devices. The
+maintainers can only test the devices they own:
+
+| Device              | Status                        |
+| ------------------- | ----------------------------- |
+| LEDcontrol+         | Owned by a maintainer         |
+| pHcontrol+e         | Owned by a maintainer         |
+| professionel 5e     | Owned by a maintainer         |
+| thermocontrol+e     | Owned by a maintainer         |
+| classicLEDcontrol+e | Untested                      |
+| classicVARIO+e      | Untested                      |
+| reeflexUV+e         | Untested                      |
+| autofeeder+         | Untested, only the system LED |
+
+LEDcontrol+e and RGBcontrol+e are not supported yet.
 
 ## Differences from the built-in integration
 
@@ -19,12 +38,17 @@ and [eheimdigital Codeberg PR #8](https://codeberg.org/autinerd/eheimdigital/pul
 
 ## Installation
 
-1. Install [HACS](https://hacs.xyz/) if it is not installed already.
-2. In HACS, open the menu and select **Custom repositories**.
-3. Add `https://github.com/jowi24/ha-eheimdigital-ledcontrol` as an
-   **Integration** repository.
-4. Install **EHEIM Alt**.
-5. Restart Home Assistant.
+The integration needs Home Assistant 2026.11 or later. There, the built-in
+[Marketplace](https://www.home-assistant.io/integrations/marketplace/) replaces
+HACS.
+
+1. Go to **Settings > Marketplace**.
+2. In the upper-right corner, select **Add from link**. If Home Assistant asks for
+   it, connect your GitHub account.
+3. Under **GitHub link**, enter
+   `https://github.com/jowi24/ha-eheimdigital-ledcontrol` and select **Add**.
+4. Open **EHEIM Alt** in the list and select **Install**.
+5. Restart Home Assistant if it asks for it.
 6. Add **EHEIM Alt** through
    **Settings > Devices & services > Add integration**.
 
