@@ -20,6 +20,14 @@ class HeaterUnit(IntEnum):
     FAHRENHEIT = 1
 
 
+class HeaterAlertState(IntEnum):
+    """Heater alert state."""
+
+    NO_ERROR = 0
+    TEMPERATURE_TOO_HIGH = 1
+    TEMPERATURE_TOO_LOW = 2
+
+
 class HeaterMode(IntEnum):
     """Heater operation mode."""
 
@@ -245,7 +253,7 @@ HeaterDataPacket = TypedDict(
         "partnerName": str,
         "dayStartT": int,
         "nightStartT": int,
-        "nReduce": int,
+        "nReduce": float,
         "alertState": int,
         "to": str,
     },
@@ -267,7 +275,7 @@ SetEheaterParamPacket = TypedDict(
         "partnerName": str,
         "dayStartT": int,
         "nightStartT": int,
-        "nReduce": int,
+        "nReduce": float,
         "from": Literal["USER"],
     },
 )

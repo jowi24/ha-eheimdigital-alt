@@ -24,6 +24,8 @@ type AsyncSetupDeviceEntitiesCallback = Callable[[dict[str, EheimDigitalDevice]]
 type EheimDigitalConfigEntry = ConfigEntry[EheimDigitalUpdateCoordinator]
 
 MAIN_DEVICE_TIMEOUT = 2
+RESPONSE_TIMEOUT = 30
+CLOSE_TIMEOUT = 1
 
 
 class EheimDigitalUpdateCoordinator(
@@ -125,7 +127,25 @@ class EheimDigitalUpdateCoordinator(
     @override
     async def _async_update_data(self) -> dict[str, EheimDigitalDevice]:
         try:
-            await self.hub.update()
-        except ClientError as ex:
-            raise UpdateFailed from ex
+            async with asyncio.timeout(RESPONSE_TIMEOUT):
+                self.hub.message_received_event.clear()
+                await self.hub.update()
+                # A device without power does not close the connection, so sending
+                # still works. Only an answer shows that the device is online.
+                await self.hub.message_received_event.wait()
+        except TimeoutError as ex:
+            await self._async_close_connection()
+            raise UpdateFailed(
+                f"No response from the device within {RESPONSE_TIMEOUT} seconds"
+            ) from ex
+        except (ClientError, EheimDigitalClientError) as ex:
+            raise UpdateFailed(f"Connection to the device failed: {ex}") from ex
         return self.data
+
+    async def _async_close_connection(self) -> None:
+        """Close a dead connection, so the next update connects again."""
+        try:
+            async with asyncio.timeout(CLOSE_TIMEOUT):
+                await self.hub.close()
+        except TimeoutError:
+            LOGGER.debug("The device did not confirm the end of the connection")

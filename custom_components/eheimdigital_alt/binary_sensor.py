@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, override
 
 from .lib.device import EheimDigitalDevice
+from .lib.heater import EheimDigitalHeater
 from .lib.ph_control import EheimDigitalPHControl
 from .lib.reeflex import EheimDigitalReeflexUV
 
@@ -62,6 +63,17 @@ PHCONTROL_DESCRIPTIONS: tuple[
     ),
 )
 
+HEATER_DESCRIPTIONS: tuple[
+    EheimDigitalBinarySensorDescription[EheimDigitalHeater], ...
+] = (
+    EheimDigitalBinarySensorDescription[EheimDigitalHeater](
+        key="is_heating",
+        translation_key="is_heating",
+        value_fn=lambda device: device.is_heating,
+        device_class=BinarySensorDeviceClass.RUNNING,
+    ),
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -77,6 +89,13 @@ async def async_setup_entry(
         """Set up the binary sensor entities for one or multiple devices."""
         entities: list[EheimDigitalBinarySensor[Any]] = []
         for device in device_address.values():
+            if isinstance(device, EheimDigitalHeater):
+                entities.extend(
+                    EheimDigitalBinarySensor[EheimDigitalHeater](
+                        coordinator, device, description
+                    )
+                    for description in HEATER_DESCRIPTIONS
+                )
             if isinstance(device, EheimDigitalPHControl):
                 entities.extend(
                     EheimDigitalBinarySensor[EheimDigitalPHControl](
@@ -115,6 +134,8 @@ class EheimDigitalBinarySensor[_DeviceT: EheimDigitalDevice](
         super().__init__(coordinator, device)
         self.entity_description = description
         self._attr_unique_id = f"{self._device_address}_{description.key}"
+        if isinstance(device, EheimDigitalHeater) and not device.is_missing_data:
+            self._async_update_attrs()
 
     @override
     def _async_update_attrs(self) -> None:

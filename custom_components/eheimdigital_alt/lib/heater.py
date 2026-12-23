@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, override
 from .device import EheimDigitalDevice
 from .types import (
     EheimDigitalDataMissingError,
+    HeaterAlertState,
     HeaterDataPacket,
     HeaterMode,
     HeaterUnit,
@@ -37,6 +38,7 @@ class EheimDigitalHeater(EheimDigitalDevice):
             "night_temperature_offset",
             "day_start_time",
             "night_start_time",
+            "alert_state",
         },
         **EheimDigitalDevice.packet_mapping,
     }
@@ -160,6 +162,16 @@ class EheimDigitalHeater(EheimDigitalDevice):
         return bool(self.heater_data["isHeating"])
 
     @property
+    def alert_state(self) -> HeaterAlertState | None:
+        """Return the alert state, or None if the device reports an unknown value."""
+        if self.heater_data is None:
+            raise EheimDigitalDataMissingError
+        try:
+            return HeaterAlertState(self.heater_data["alertState"])
+        except ValueError:
+            return None
+
+    @property
     def is_active(self) -> bool:
         """Return whether the heater is enabled."""
         if self.heater_data is None:
@@ -195,7 +207,8 @@ class EheimDigitalHeater(EheimDigitalDevice):
         """Return the night temperature offset for Bio mode."""
         if self.heater_data is None:
             raise EheimDigitalDataMissingError
-        return self.heater_data["nReduce"] / 10
+        # Unlike the other temperatures, nReduce is in degrees, not tenths.
+        return self.heater_data["nReduce"]
 
     async def set_night_temperature_offset(
         self, night_temperature_offset: float
@@ -203,7 +216,7 @@ class EheimDigitalHeater(EheimDigitalDevice):
         """Set the night temperature offset for Bio mode."""
         if self.heater_data is None:
             return
-        await self.set_eheater_param({"nReduce": int(night_temperature_offset * 10)})
+        await self.set_eheater_param({"nReduce": night_temperature_offset})
 
     @property
     def day_start_time(self) -> time:

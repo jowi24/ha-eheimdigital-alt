@@ -1,6 +1,6 @@
 # Third-party notices
 
-The vendored EHEIM Digital Python library in `custom_components/eheimdigital_ledcontrol/lib/` is derived from `eheimdigital` version 1.7.1 and is licensed under the MIT License:
+The vendored EHEIM Digital Python library in `custom_components/eheimdigital_alt/lib/` is derived from `eheimdigital` version 1.7.1 and is licensed under the MIT License:
 MIT License
 
 Copyright (c) 2023 autinerd
@@ -22,3 +22,5 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The images in `custom_components/eheimdigital_alt/brand/` come from the [Home Assistant brands repository](https://github.com/home-assistant/brands/tree/master/core_integrations/eheimdigital). EHEIM names and logos are trademarks of their owner.

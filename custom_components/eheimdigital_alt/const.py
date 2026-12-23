@@ -8,7 +8,7 @@ from homeassistant.components.climate import PRESET_NONE
 from homeassistant.components.light import EFFECT_OFF
 
 LOGGER: Logger = getLogger(__package__)
-DOMAIN = "eheimdigital_ledcontrol"
+DOMAIN = "eheimdigital_alt"
 
 EFFECT_DAYCL_MODE = "daycl_mode"
 

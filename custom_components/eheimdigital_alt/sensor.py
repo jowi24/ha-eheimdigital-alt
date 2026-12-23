@@ -7,15 +7,28 @@ from typing import Any, override
 from .lib.classic_vario import EheimDigitalClassicVario
 from .lib.device import EheimDigitalDevice
 from .lib.filter import EheimDigitalFilter
+from .lib.heater import EheimDigitalHeater
 from .lib.ph_control import EheimDigitalPHControl
-from .lib.types import FilterErrorCode, PHControlErrorCode
+from .lib.types import (
+    FilterErrorCode,
+    HeaterAlertState,
+    HeaterUnit,
+    PHControlErrorCode,
+)
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
+    SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfFrequency, UnitOfTime
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfFrequency,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -33,6 +46,7 @@ class EheimDigitalSensorDescription[_DeviceT: EheimDigitalDevice](
     """Class describing EHEIM Digital sensor entities."""
 
     value_fn: Callable[[_DeviceT], float | str | None]
+    uom_fn: Callable[[_DeviceT], str] | None = None
 
 
 FILTER_DESCRIPTIONS: tuple[EheimDigitalSensorDescription[EheimDigitalFilter], ...] = (
@@ -118,6 +132,32 @@ PHCONTROL_DESCRIPTIONS: tuple[
     ),
 )
 
+HEATER_DESCRIPTIONS: tuple[EheimDigitalSensorDescription[EheimDigitalHeater], ...] = (
+    EheimDigitalSensorDescription[EheimDigitalHeater](
+        key="current_temperature",
+        translation_key="current_temperature",
+        value_fn=lambda device: device.current_temperature,
+        uom_fn=lambda device: (
+            UnitOfTemperature.CELSIUS
+            if device.temperature_unit is HeaterUnit.CELSIUS
+            else UnitOfTemperature.FAHRENHEIT
+        ),
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    ),
+    EheimDigitalSensorDescription[EheimDigitalHeater](
+        key="alert_state",
+        translation_key="heater_alert_state",
+        value_fn=lambda device: (
+            device.alert_state.name.lower() if device.alert_state is not None else None
+        ),
+        device_class=SensorDeviceClass.ENUM,
+        options=[name.lower() for name in HeaterAlertState._member_names_],
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -146,6 +186,13 @@ async def async_setup_entry(
                         coordinator, device, description
                     )
                     for description in CLASSICVARIO_DESCRIPTIONS
+                ]
+            if isinstance(device, EheimDigitalHeater):
+                entities += [
+                    EheimDigitalSensor[EheimDigitalHeater](
+                        coordinator, device, description
+                    )
+                    for description in HEATER_DESCRIPTIONS
                 ]
             if isinstance(device, EheimDigitalPHControl):
                 entities += [
@@ -178,7 +225,14 @@ class EheimDigitalSensor[_DeviceT: EheimDigitalDevice](
         super().__init__(coordinator, device)
         self.entity_description = description
         self._attr_unique_id = f"{self._device_address}_{description.key}"
+        if isinstance(device, EheimDigitalHeater) and not device.is_missing_data:
+            # Set the unit before the entity is added, or no unit conversion is set up.
+            self._async_update_attrs()
 
     @override
     def _async_update_attrs(self) -> None:
         self._attr_native_value = self.entity_description.value_fn(self._device)
+        if self.entity_description.uom_fn is not None:
+            self._attr_native_unit_of_measurement = self.entity_description.uom_fn(
+                self._device
+            )

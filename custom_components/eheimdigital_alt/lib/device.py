@@ -29,7 +29,16 @@ class EheimDigitalDevice:
 
     async def set_usrdta(self, data: dict[str, Any]) -> None:
         """Send a USRDTA packet, containing new values from data."""
-        await self.hub.send_packet({**self.usrdta, **data})
+        # The received packet is addressed to the user. Swap the addresses, or the
+        # device does not apply the values.
+        await self.hub.send_packet({
+            **self.usrdta,
+            **data,
+            "to": self.mac_address,
+            "from": "USER",
+        })
+        # Read the values back now instead of waiting for the next poll.
+        await self.hub.request_usrdta(self.mac_address)
 
     @cached_property
     def name(self) -> str:

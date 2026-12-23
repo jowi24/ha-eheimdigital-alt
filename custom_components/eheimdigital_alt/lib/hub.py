@@ -71,6 +71,7 @@ class EheimDigitalHub:
         self.loop = loop or asyncio.get_event_loop()
         self.main = None
         self.main_device_added_event = main_device_added_event
+        self.message_received_event = asyncio.Event()
         self.receive_callback = receive_callback
         self._receive_callback_with_args = False
         if receive_callback is not None and len(inspect.getfullargspec(receive_callback).args) == 3:
@@ -188,8 +189,10 @@ class EheimDigitalHub:
 
     async def parse_usrdta(self, msg: UsrDtaPacket) -> None:
         """Parse a USRDTA packet."""
-        if msg["from"] not in self.devices:
+        if (device := self.devices.get(msg["from"])) is None:
             await self.add_device(msg)
+        else:
+            device.usrdta = msg
 
     async def parse_message(self, msg: dict[str, Any]) -> None:
         """Parse a received message."""
@@ -237,6 +240,7 @@ class EheimDigitalHub:
         try:
             async for msg in self.ws:
                 if msg.type == aiohttp.WSMsgType.TEXT:
+                    self.message_received_event.set()
                     msgdata: list[dict[str, Any]] | dict[str, Any] = msg.json()
                     if isinstance(msgdata, list):
                         for part in msgdata:

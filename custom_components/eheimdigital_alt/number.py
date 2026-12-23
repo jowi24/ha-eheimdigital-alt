@@ -13,6 +13,7 @@ from .lib.reeflex import EheimDigitalReeflexUV
 from .lib.types import HeaterUnit
 
 from homeassistant.components.number import (
+    DOMAIN as NUMBER_DOMAIN,
     NumberDeviceClass,
     NumberEntity,
     NumberEntityDescription,
@@ -26,9 +27,11 @@ from homeassistant.const import (
     UnitOfTemperature,
     UnitOfTime,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import DOMAIN
 from .coordinator import EheimDigitalConfigEntry, EheimDigitalUpdateCoordinator
 from .entity import EheimDigitalEntity, exception_handler
 
@@ -212,7 +215,7 @@ HEATER_DESCRIPTIONS: tuple[EheimDigitalNumberDescription[EheimDigitalHeater], ..
         native_min_value=-3,
         native_max_value=3,
         native_step=PRECISION_TENTHS,
-        device_class=NumberDeviceClass.TEMPERATURE,
+        device_class=NumberDeviceClass.TEMPERATURE_DELTA,
         uom_fn=lambda device: (
             UnitOfTemperature.CELSIUS
             if device.temperature_unit is HeaterUnit.CELSIUS
@@ -228,7 +231,7 @@ HEATER_DESCRIPTIONS: tuple[EheimDigitalNumberDescription[EheimDigitalHeater], ..
         native_min_value=-5,
         native_max_value=5,
         native_step=PRECISION_HALVES,
-        device_class=NumberDeviceClass.TEMPERATURE,
+        device_class=NumberDeviceClass.TEMPERATURE_DELTA,
         uom_fn=lambda device: (
             UnitOfTemperature.CELSIUS
             if device.temperature_unit is HeaterUnit.CELSIUS
@@ -252,6 +255,20 @@ GENERAL_DESCRIPTIONS: tuple[EheimDigitalNumberDescription[EheimDigitalDevice], .
         set_value_fn=lambda device, value: device.set_sys_led(int(value)),
     ),
 )
+
+
+@callback
+def _async_remove_system_led_number(
+    hass: HomeAssistant, device: EheimDigitalDevice
+) -> None:
+    """Remove the number entity that versions before 1.1.0 created."""
+    registry = er.async_get(hass)
+    if entity_id := registry.async_get_entity_id(
+        NUMBER_DOMAIN,
+        DOMAIN,
+        f"{device.mac_address}_{device.device_type.value}_system_led",
+    ):
+        registry.async_remove(entity_id)
 
 
 async def async_setup_entry(
@@ -289,6 +306,9 @@ async def async_setup_entry(
                     )
                     for description in HEATER_DESCRIPTIONS
                 )
+                # The system LED of heaters is a light entity.
+                _async_remove_system_led_number(hass, device)
+                continue
             if isinstance(device, EheimDigitalPHControl):
                 entities.extend(
                     EheimDigitalNumber[EheimDigitalPHControl](
@@ -338,6 +358,9 @@ class EheimDigitalNumber[_DeviceT: EheimDigitalDevice](
             )
         else:
             self._attr_unique_id = f"{self._device_address}_{description.key}"
+        if isinstance(device, EheimDigitalHeater) and not device.is_missing_data:
+            # Set the unit before the entity is added, or no unit conversion is set up.
+            self._async_update_attrs()
 
     @override
     @exception_handler

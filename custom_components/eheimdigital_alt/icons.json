@@ -1,6 +1,12 @@
 {
   "entity": {
     "binary_sensor": {
+      "is_heating": {
+        "default": "mdi:radiator-off",
+        "state": {
+          "on": "mdi:radiator"
+        }
+      },
       "is_lighting": {
         "default": "mdi:lightbulb-outline",
         "state": {
@@ -11,6 +17,14 @@
         "default": "mdi:lightbulb-off",
         "state": {
           "on": "mdi:lightbulb-outline"
+        }
+      }
+    },
+    "light": {
+      "system_led": {
+        "default": "mdi:led-on",
+        "state": {
+          "off": "mdi:led-off"
         }
       }
     },
@@ -45,6 +59,12 @@
         "default": "mdi:alert-octagon",
         "state": {
           "no_error": "mdi:check-circle"
+        }
+      },
+      "heater_alert_state": {
+        "default": "mdi:thermometer-alert",
+        "state": {
+          "no_error": "mdi:thermometer-check"
         }
       },
       "service_hours": {

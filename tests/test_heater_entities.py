@@ -1,0 +1,357 @@
+"""Tests for the heater entities in a Home Assistant instance with a fake heater."""
+
+import asyncio
+import json
+import logging
+from collections.abc import Iterator
+from pathlib import Path
+from types import MappingProxyType
+from typing import Self
+
+import pytest
+
+pytest.importorskip("homeassistant")
+
+from aiohttp import ClientSession, web
+from homeassistant import loader
+from homeassistant.bootstrap import async_load_base_functionality
+from homeassistant.config_entries import ConfigEntries, ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry, entity_registry
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+from test_heater import HEATER_DATA
+from yarl import URL
+
+DOMAIN = "eheimdigital_alt"
+COMPONENT = Path(__file__).parents[1] / "custom_components" / DOMAIN
+MAC = HEATER_DATA["from"]
+USRDTA = {
+    "title": "USRDTA",
+    "from": MAC,
+    "to": "USER",
+    "name": "Heater",
+    "aqName": "Aquarium",
+    "version": 5,
+    "revision": [2022, 2022],
+    "sysLED": 50,
+    "timezone": 60,
+}
+
+
+class FakeHeater:
+    """A WebSocket server that answers like a heater and records what it gets."""
+
+    def __init__(self) -> None:
+        """Initialize the fake heater."""
+        self.usrdta = dict(USRDTA)
+        self.data = dict(HEATER_DATA)
+        self.received: list[dict] = []
+        self.connections = 0
+        self.online = True
+
+    async def handle(self, request: web.Request) -> web.WebSocketResponse:
+        """Answer requests and store new values, as the device does."""
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        self.connections += 1
+        await ws.send_json(self.usrdta)
+        async for msg in ws:
+            if not self.online:
+                # Without power, the heater does not even confirm a disconnect.
+                while not self.online:
+                    await asyncio.sleep(0.05)
+                return ws
+            packet = json.loads(msg.data)
+            match packet["title"]:
+                case "GET_USRDTA":
+                    await ws.send_json(self.usrdta)
+                case "GET_EHEATER_DATA":
+                    await ws.send_json(self.data)
+                case "USRDTA" if packet["to"] == MAC:
+                    self.received.append(packet)
+                    self.usrdta["sysLED"] = packet["sysLED"]
+                case title:
+                    self.received.append(packet)
+                    assert title == "SET_EHEATER_PARAM"
+        return ws
+
+
+class Env:
+    """Home Assistant with the integration and a fake heater."""
+
+    def __init__(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Initialize the environment."""
+        self.path = path
+        self.monkeypatch = monkeypatch
+        self.heater = FakeHeater()
+        self.expected_log: str | None = None
+
+    async def __aenter__(self) -> Self:
+        """Start the fake heater and Home Assistant."""
+        app = web.Application()
+        app.router.add_get("/ws", self.heater.handle)
+        self.runner = web.AppRunner(app, shutdown_timeout=0)
+        await self.runner.setup()
+        site = web.TCPSite(self.runner, "127.0.0.1", 0)
+        await site.start()
+        port = self.runner.addresses[0][1]
+
+        hass = self.hass = HomeAssistant(str(self.path))
+        hass.config.skip_pip = True
+        hass.config_entries = ConfigEntries(hass, {})
+        loader.async_setup(hass)
+        assert await async_load_base_functionality(hass)
+        self.registry = entity_registry.async_get(hass)
+
+        integration = loader.Integration(
+            hass,
+            f"custom_components.{DOMAIN}",
+            COMPONENT,
+            json.loads((COMPONENT / "manifest.json").read_text()),
+            {path.name for path in COMPONENT.iterdir()},
+        )
+        hass.data[loader.DATA_CUSTOM_COMPONENTS] = {DOMAIN: integration}
+
+        from custom_components.eheimdigital_alt import coordinator
+        from custom_components.eheimdigital_alt.lib import hub
+
+        self.session = ClientSession()
+        self.monkeypatch.setattr(
+            coordinator, "async_get_clientsession", lambda _: self.session
+        )
+        self.monkeypatch.setattr(
+            hub.EheimDigitalHub,
+            "url",
+            property(
+                lambda _: URL(f"http://127.0.0.1:{port}/ws"), lambda _self, _url: None
+            ),
+            raising=False,
+        )
+        self.entry = ConfigEntry(
+            data={"host": "heater.test"},
+            discovery_keys=MappingProxyType({}),
+            domain=DOMAIN,
+            minor_version=1,
+            options={},
+            source="user",
+            subentries_data=(),
+            title="Heater",
+            unique_id=MAC,
+            version=1,
+        )
+        return self
+
+    async def setup(self) -> None:
+        """Set up the integration."""
+        await self.hass.config_entries.async_add(self.entry)
+        await self.settle()
+        assert self.entry.state.value == "loaded", self.entry.reason
+
+    async def settle(self) -> None:
+        """Wait for the answers of the fake heater."""
+        await asyncio.sleep(0.2)
+        await self.hass.async_block_till_done()
+
+    async def __aexit__(self, *_: object) -> None:
+        """Stop everything."""
+        self.heater.online = True
+        await self.hass.config_entries.async_unload(self.entry.entry_id)
+        await self.session.close()
+        await self.hass.async_stop(force=True)
+        await self.runner.cleanup()
+
+    def entity_id(self, platform: str, key: str) -> str | None:
+        """Return the entity ID for a key."""
+        return self.registry.async_get_entity_id(platform, DOMAIN, f"{MAC}_{key}")
+
+    def state(self, platform: str, key: str):
+        """Return the state for a key."""
+        return self.hass.states.get(self.entity_id(platform, key))
+
+    async def call(self, service: str, **data: object) -> None:
+        """Call a light service for the system LED."""
+        await self.hass.services.async_call(
+            "light",
+            service,
+            {"entity_id": self.entity_id("light", "system_led"), **data},
+            blocking=True,
+        )
+        await self.settle()
+
+
+@pytest.fixture
+def env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> Iterator[Env]:
+    """Return the environment and fail if the integration logs a problem."""
+    env = Env(tmp_path, monkeypatch)
+    yield env
+    messages = [
+        record.getMessage()
+        for record in caplog.get_records("call")
+        if record.levelno >= logging.WARNING
+        and "eheimdigital" in record.name + record.getMessage()
+    ]
+    if env.expected_log is None:
+        assert not messages
+    else:
+        assert len(messages) == 1
+        assert env.expected_log in messages[0]
+
+
+def test_sensors(env: Env) -> None:
+    """The heater has a temperature, an alert and a heating entity."""
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            temperature = env.state("sensor", "current_temperature")
+            assert float(temperature.state) == 24.2
+            assert temperature.attributes["unit_of_measurement"] == "°C"
+            assert temperature.attributes["device_class"] == "temperature"
+            assert temperature.attributes["state_class"] == "measurement"
+            assert env.state("sensor", "alert_state").state == "no_error"
+            assert env.state("binary_sensor", "is_heating").state == "on"
+
+            for raw, expected in (
+                (1, "temperature_too_high"),
+                (2, "temperature_too_low"),
+                (9, "unknown"),
+            ):
+                env.heater.data["alertState"] = raw
+                env.heater.data["isHeating"] = 0
+                await env.entry.runtime_data.async_refresh()
+                await env.settle()
+                assert env.state("sensor", "alert_state").state == expected
+                assert env.state("binary_sensor", "is_heating").state == "off"
+
+    asyncio.run(run())
+
+
+def test_offsets_are_differences(env: Env) -> None:
+    """With US units, a difference of -2 °C must not become 28.4 °F."""
+
+    async def run() -> None:
+        async with env:
+            env.hass.config.units = US_CUSTOMARY_SYSTEM
+            await env.setup()
+            for key in ("temperature_offset", "night_temperature_offset"):
+                state = env.state("number", key)
+                assert state.attributes["device_class"] == "temperature_delta"
+            state = env.state("number", "night_temperature_offset")
+            assert state.attributes["unit_of_measurement"] == "°C"
+            assert float(state.state) == -2
+            temperature = env.state("sensor", "current_temperature")
+            assert temperature.attributes["unit_of_measurement"] == "°F"
+            assert float(temperature.state) == pytest.approx(75.6, abs=0.05)
+
+    asyncio.run(run())
+
+
+def test_system_led(env: Env) -> None:
+    """The system LED can be dimmed, turned off and on with the last level."""
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            led = env.registry.async_get(env.entity_id("light", "system_led"))
+            assert led.entity_category == "config"
+            assert env.state("light", "system_led").state == "on"
+
+            await env.call("turn_on", brightness_pct=30)
+            assert env.heater.usrdta["sysLED"] == 30
+            await env.call("turn_off")
+            assert env.heater.usrdta["sysLED"] == 0
+            assert env.state("light", "system_led").state == "off"
+            await env.call("turn_on")
+            assert env.heater.usrdta["sysLED"] == 30
+            assert env.state("light", "system_led").state == "on"
+            await env.call("turn_on", brightness=1)
+            assert env.heater.usrdta["sysLED"] == 1
+
+            # Only the LED level changes, no heater setting.
+            assert {p["title"] for p in env.heater.received} == {"USRDTA"}
+
+    asyncio.run(run())
+
+
+def test_climate_and_second_device(env: Env) -> None:
+    """The climate entity shows temperatures; a second device links to the main one."""
+    second = "00:00:00:00:00:03"
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            hub = env.entry.runtime_data.hub
+            await hub.parse_message({**USRDTA, "from": second, "name": "Second"})
+            await hub.parse_message({**HEATER_DATA, "from": second})
+            await env.settle()
+
+            climate = env.hass.states.get(
+                env.registry.async_get_entity_id("climate", DOMAIN, MAC)
+            )
+            assert climate.attributes["temperature"] == 24
+            assert climate.attributes["current_temperature"] == 24.2
+
+            entry_id = env.registry.async_get_entity_id("climate", DOMAIN, second)
+            devices = device_registry.async_get(env.hass)
+            device = devices.async_get(env.registry.async_get(entry_id).device_id)
+            main = devices.async_get(
+                env.registry.async_get(climate.entity_id).device_id
+            )
+            assert device.via_device_id == main.id
+
+    asyncio.run(run())
+
+
+def test_offline_heater(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without an answer, the entities are unavailable until the heater is back."""
+    entities = (("sensor", "current_temperature"), ("light", "system_led"))
+
+    async def refresh() -> None:
+        await env.entry.runtime_data.async_refresh()
+        await env.settle()
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            monkeypatch.setattr(
+                "custom_components.eheimdigital_alt.coordinator.RESPONSE_TIMEOUT",
+                0.3,
+                raising=False,
+            )
+            await refresh()
+            assert env.heater.connections == 1
+
+            # The connection stays open, but the heater does not answer.
+            env.heater.online = False
+            await refresh()
+            for entity in entities:
+                assert env.state(*entity).state == "unavailable"
+
+            env.heater.online = True
+            env.heater.data["isTemp"] = 251
+            await refresh()
+            assert env.heater.connections == 2
+            assert env.state("sensor", "current_temperature").state == "25.1"
+            assert env.state("light", "system_led").state == "on"
+
+    env.expected_log = "No response from the device"
+    asyncio.run(run())
+
+
+def test_old_led_number_is_removed(env: Env) -> None:
+    """The number entity of earlier versions does not stay behind."""
+
+    async def run() -> None:
+        async with env:
+            old = env.registry.async_get_or_create(
+                "number", DOMAIN, f"{MAC}_5_system_led"
+            )
+            await env.setup()
+            assert env.registry.async_get(old.entity_id) is None
+            assert env.entity_id("light", "system_led") is not None
+
+    asyncio.run(run())

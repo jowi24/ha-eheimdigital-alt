@@ -17,7 +17,7 @@
           "host": "[%key:common::config_flow::data::host%]"
         },
         "data_description": {
-          "host": "[%key:component::eheimdigital_ledcontrol::config::step::user::data_description::host%]"
+          "host": "[%key:component::eheimdigital_alt::config::step::user::data_description::host%]"
         }
       },
       "user": {
@@ -32,6 +32,9 @@
   },
   "entity": {
     "binary_sensor": {
+      "is_heating": {
+        "name": "Heating"
+      },
       "is_lighting": {
         "state": {
           "off": "[%key:common::state::off%]",
@@ -67,6 +70,9 @@
             }
           }
         }
+      },
+      "system_led": {
+        "name": "System LED"
       }
     },
     "number": {
@@ -161,12 +167,23 @@
       "current_speed": {
         "name": "Current speed"
       },
+      "current_temperature": {
+        "name": "Water temperature"
+      },
       "error_code": {
         "name": "Error code",
         "state": {
           "air_in_filter": "Air in filter",
           "no_error": "No error",
           "rotor_stuck": "Rotor stuck"
+        }
+      },
+      "heater_alert_state": {
+        "name": "Alert state",
+        "state": {
+          "no_error": "No error",
+          "temperature_too_high": "Temperature too high",
+          "temperature_too_low": "Temperature too low"
         }
       },
       "is_ph": {
