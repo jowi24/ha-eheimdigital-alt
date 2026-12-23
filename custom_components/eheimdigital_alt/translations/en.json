@@ -1,28 +1,28 @@
 {
   "config": {
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "already_configured": "Device is already configured",
       "unique_id_mismatch": "The identifier does not match the previous identifier"
     },
     "error": {
-      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "cannot_connect": "Failed to connect",
+      "unknown": "Unexpected error"
     },
     "step": {
       "discovery_confirm": {
-        "description": "[%key:common::config_flow::description::confirm_setup%]"
+        "description": "Do you want to start setup?"
       },
       "reconfigure": {
         "data": {
-          "host": "[%key:common::config_flow::data::host%]"
+          "host": "Host"
         },
         "data_description": {
-          "host": "[%key:component::eheimdigital_alt::config::step::user::data_description::host%]"
+          "host": "The host or IP address of your main device. Only needed to change if 'eheimdigital.local' doesn't work."
         }
       },
       "user": {
         "data": {
-          "host": "[%key:common::config_flow::data::host%]"
+          "host": "Host"
         },
         "data_description": {
           "host": "The host or IP address of your main device. Only needed to change if 'eheimdigital.local' doesn't work."
@@ -37,8 +37,8 @@
       },
       "is_lighting": {
         "state": {
-          "off": "[%key:common::state::off%]",
-          "on": "[%key:common::state::on%]"
+          "off": "Off",
+          "on": "On"
         }
       },
       "is_uvc_connected": {

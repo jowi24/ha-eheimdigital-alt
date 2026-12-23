@@ -37,6 +37,8 @@ All notable changes to this integration are listed here. The format is based on
 - The diagnostics no longer contain the email address and the API credentials.
 - Do not set up devices twice that send their data late. Home Assistant logged an
   error about unique IDs.
+- The setup dialogs and the lighting state show English text instead of
+  references such as `[%key:common::config_flow::data::host%]`.
 
 ## 0.1.5 - 2026-11-20
 
