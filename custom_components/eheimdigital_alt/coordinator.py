@@ -60,6 +60,19 @@ class EheimDigitalUpdateCoordinator(
         self.incomplete_devices: set[str] = set()
         self.platform_callbacks: set[AsyncSetupDeviceEntitiesCallback] = set()
 
+    @property
+    def complete_devices(self) -> dict[str, EheimDigitalDevice]:
+        """Return the devices that have sent all their data.
+
+        The platforms get the other devices from their callback once the data is
+        complete. Adding them before would create their entities twice.
+        """
+        return {
+            address: device
+            for address, device in self.hub.devices.items()
+            if not device.is_missing_data
+        }
+
     def add_platform_callback(
         self,
         async_setup_device_entities: AsyncSetupDeviceEntitiesCallback,

@@ -51,7 +51,7 @@ async def async_setup_entry(
 
     coordinator.add_platform_callback(async_setup_device_entities)
 
-    async_setup_device_entities(coordinator.hub.devices)
+    async_setup_device_entities(coordinator.complete_devices)
 
 
 class EheimDigitalHeaterClimate(EheimDigitalEntity[EheimDigitalHeater], ClimateEntity):
