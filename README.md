@@ -46,7 +46,7 @@ HACS.
 2. In the upper-right corner, select **Add from link**. If Home Assistant asks for
    it, connect your GitHub account.
 3. Under **GitHub link**, enter
-   `https://github.com/jowi24/ha-eheimdigital-ledcontrol` and select **Add**.
+   `https://github.com/jowi24/ha-eheimdigital-alt` and select **Add**.
 4. Open **EHEIM Alt** in the list and select **Install**.
 5. Restart Home Assistant if it asks for it.
 6. Add **EHEIM Alt** through
