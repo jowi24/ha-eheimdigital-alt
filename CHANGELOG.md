@@ -3,7 +3,7 @@
 All notable changes to this integration are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 1.0.0 - Unreleased
+## 1.0.0 - 2026-12-24
 
 ### Added
 
@@ -21,6 +21,8 @@ All notable changes to this integration are listed here. The format is based on
 - **Breaking:** the system LED of the thermocontrol+e is a light instead of a
   number, so change automations and dashboards that use it. Other devices keep
   the number entity.
+- The repository is now `jowi24/ha-eheimdigital-alt`. GitHub redirects the old
+  links.
 - The integration now needs Home Assistant 2026.11 or later.
 - Replace calls that stop working in Home Assistant 2027.11 and 2027.12.
 
