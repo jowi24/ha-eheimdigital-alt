@@ -3,9 +3,10 @@
   "name": "EHEIM Alt",
   "codeowners": ["@jowi24", "@Sese-Schneider"],
   "config_flow": true,
-  "documentation": "https://github.com/jowi24/ha-eheimdigital-ledcontrol",
+  "documentation": "https://github.com/jowi24/ha-eheimdigital-alt",
   "integration_type": "hub",
   "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/jowi24/ha-eheimdigital-alt/issues",
   "version": "1.0.0",
   "zeroconf": [
     { "name": "eheimdigital._http._tcp.local.", "type": "_http._tcp.local." }
