@@ -30,8 +30,8 @@ class EheimDigitalLEDControl(EheimDigitalClassicLEDControl):
     def number_of_channels(self) -> int:
         """Return the number of channels.
 
-        The tank configuration does not tell it: a lamp with the channels white, blue
-        and warm white has only the entry FRESH_PLANTS.
+        The tank configuration does not tell it: a lamp with the channels white, warm
+        white and blue has only the entry FRESH_PLANTS.
         """
         if self.ccv is None:
             raise EheimDigitalDataMissingError

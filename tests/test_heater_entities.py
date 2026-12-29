@@ -496,7 +496,7 @@ def test_light_channels_are_independent(env: Env) -> None:
             "from": light,
             "name": "Light",
             "version": 3,
-            # One lamp with the channels white, blue and warm white.
+            # One lamp with the channels white, warm white and blue.
             "tankconfig": '["FRESH_PLANTS"]',
             "power": '["34"]',
         }
