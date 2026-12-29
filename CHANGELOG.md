@@ -12,6 +12,9 @@ All notable changes to this integration are listed here. The format is based on
 - Light channels turn on without a brightness, for example with the toggle in the
   dashboard. They use the last brightness, or 100 % if it is not known.
 - The lowest brightness no longer turns a light channel off.
+- LEDcontrol+: every channel of the lamp has its own light. Before, only the first
+  channel had one, so the other channels stayed on when it was turned off. The
+  existing light keeps its entity ID and controls only the first channel.
 
 ## 1.0.0 - 2026-12-24
 
