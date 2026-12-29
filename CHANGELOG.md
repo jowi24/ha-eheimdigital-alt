@@ -3,6 +3,13 @@
 All notable changes to this integration are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.2 - 2026-12-29
+
+### Fixed
+
+- Close the connection when the device connects but does not answer during the
+  setup. Before, every failed attempt left a connection open.
+
 ## 1.0.1 - 2026-12-29
 
 ### Fixed

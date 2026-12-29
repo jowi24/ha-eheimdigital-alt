@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 
 _LOGGER = getLogger(__package__)
 
+CLOSE_TIMEOUT = 1
+
 PRIVATE_KEYS = frozenset({"emailAddr", "usrName", "api_usrName", "api_password"})
 
 
@@ -99,7 +101,12 @@ class EheimDigitalHub:
         if self.receive_task is not None:
             _ = self.receive_task.cancel()
         if self.ws is not None and not self.ws.closed:
-            _ = await self.ws.close()
+            # A device without power does not confirm the end of the connection.
+            try:
+                async with asyncio.timeout(CLOSE_TIMEOUT):
+                    _ = await self.ws.close()
+            except TimeoutError:
+                _LOGGER.debug("The device did not confirm the end of the connection")
 
     async def add_device(self, usrdta: UsrDtaPacket) -> None:  # noqa: C901, PLR0912
         """Add a device to the device list."""

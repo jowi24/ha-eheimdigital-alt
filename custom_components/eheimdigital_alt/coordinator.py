@@ -25,7 +25,6 @@ type EheimDigitalConfigEntry = ConfigEntry[EheimDigitalUpdateCoordinator]
 
 MAIN_DEVICE_TIMEOUT = 2
 RESPONSE_TIMEOUT = 30
-CLOSE_TIMEOUT = 1
 
 
 class EheimDigitalUpdateCoordinator(
@@ -135,6 +134,8 @@ class EheimDigitalUpdateCoordinator(
                 self._async_check_main_device_complete()
                 await self.main_device_complete_event.wait()
         except (TimeoutError, EheimDigitalClientError) as err:
+            # The next attempt uses a new hub, so do not leave this connection open.
+            await self.hub.close()
             raise ConfigEntryNotReady from err
 
     @override
@@ -147,18 +148,11 @@ class EheimDigitalUpdateCoordinator(
                 # still works. Only an answer shows that the device is online.
                 await self.hub.message_received_event.wait()
         except TimeoutError as ex:
-            await self._async_close_connection()
+            # The connection is dead, so the next update connects again.
+            await self.hub.close()
             raise UpdateFailed(
                 f"No response from the device within {RESPONSE_TIMEOUT} seconds"
             ) from ex
         except (ClientError, EheimDigitalClientError) as ex:
             raise UpdateFailed(f"Connection to the device failed: {ex}") from ex
         return self.data
-
-    async def _async_close_connection(self) -> None:
-        """Close a dead connection, so the next update connects again."""
-        try:
-            async with asyncio.timeout(CLOSE_TIMEOUT):
-                await self.hub.close()
-        except TimeoutError:
-            LOGGER.debug("The device did not confirm the end of the connection")

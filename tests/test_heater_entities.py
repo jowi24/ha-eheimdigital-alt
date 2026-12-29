@@ -5,7 +5,7 @@ import json
 import logging
 from collections.abc import Iterator
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Self
 
 import pytest
@@ -17,6 +17,7 @@ from homeassistant import loader
 from homeassistant.bootstrap import async_load_base_functionality
 from homeassistant.config_entries import ConfigEntries, ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers import device_registry, entity_registry
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from test_heater import HEATER_DATA
@@ -48,6 +49,9 @@ class FakeHeater:
         self.received: list[dict] = []
         self.connections = 0
         self.online = True
+        # A silent heater accepts connections but does not send anything.
+        self.silent = False
+        self.open_connections = 0
         # Packets of other devices in the mesh, sent after connecting.
         self.mesh_packets: list[dict] = []
 
@@ -56,6 +60,18 @@ class FakeHeater:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.connections += 1
+        self.open_connections += 1
+        try:
+            return await self.answer(ws)
+        finally:
+            self.open_connections -= 1
+
+    async def answer(self, ws: web.WebSocketResponse) -> web.WebSocketResponse:
+        """Answer the requests of one connection."""
+        if self.silent:
+            async for _ in ws:
+                pass
+            return ws
         await ws.send_json(self.usrdta)
         for mesh_packet in self.mesh_packets:
             await ws.send_json(mesh_packet)
@@ -345,6 +361,78 @@ def test_offline_heater(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
             assert env.state("light", "system_led").state == "on"
 
     env.expected_log = "No response from the device"
+    asyncio.run(run())
+
+
+def test_failed_setup_closes_connection(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A setup without an answer does not leave the connection open."""
+
+    async def run() -> None:
+        async with env:
+            monkeypatch.setattr(
+                "custom_components.eheimdigital_alt.coordinator.MAIN_DEVICE_TIMEOUT",
+                0.3,
+            )
+            env.heater.silent = True
+            await env.hass.config_entries.async_add(env.entry)
+            await env.settle()
+            assert env.entry.state.value == "setup_retry"
+            assert env.heater.connections == 1
+            assert env.heater.open_connections == 0
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("step", ["user", "reconfigure", "zeroconf"])
+def test_config_flow_closes_connection(
+    env: Env, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    """The config flow closes its connection with and without an answer."""
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            from custom_components.eheimdigital_alt import config_flow
+
+            monkeypatch.setattr(
+                config_flow, "async_get_clientsession", lambda _: env.session
+            )
+            monkeypatch.setattr(config_flow, "MAIN_DEVICE_TIMEOUT", 0.3)
+            flow = config_flow.EheimDigitalConfigFlow()
+            flow.hass = env.hass
+            flow.handler = DOMAIN
+            flow.flow_id = "test"
+            flow.context = {"source": step, "entry_id": env.entry.entry_id}
+            data = {"host": "other.test"}
+            if step == "zeroconf":
+                data = SimpleNamespace(host="other.test")
+            run_step = getattr(flow, f"async_step_{step}")
+
+            env.heater.silent = True
+            result = await run_step(data)
+            await env.settle()
+            assert "cannot_connect" in (
+                result.get("reason"),
+                (result.get("errors") or {}).get("base"),
+            )
+            assert env.heater.connections == 2
+            # Only the connection of the integration itself is left.
+            assert env.heater.open_connections == 1
+
+            # The same flow works when the heater answers again.
+            env.heater.silent = False
+            if step == "reconfigure":
+                result = await run_step(data)
+                assert result["reason"] == "reconfigure_successful"
+                assert env.entry.data == data
+            else:
+                with pytest.raises(AbortFlow, match="already_configured"):
+                    await run_step(data)
+            await env.settle()
+            assert env.heater.open_connections == 1
+
     asyncio.run(run())
 
 
