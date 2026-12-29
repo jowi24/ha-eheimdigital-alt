@@ -6,8 +6,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from .coordinator import EheimDigitalConfigEntry
-
-TO_REDACT = {"emailAddr", "usrName", "api_usrName", "api_password"}
+from .lib.hub import PRIVATE_KEYS
 
 
 async def async_get_config_entry_diagnostics(
@@ -18,4 +17,4 @@ async def async_get_config_entry_diagnostics(
     devices = {
         address: device.as_dict() for address, device in entry.runtime_data.data.items()
     }
-    return async_redact_data({"entry": entry.as_dict(), "data": devices}, TO_REDACT)
+    return async_redact_data({"entry": entry.as_dict(), "data": devices}, PRIVATE_KEYS)

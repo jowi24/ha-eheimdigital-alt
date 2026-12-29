@@ -3,6 +3,16 @@
 All notable changes to this integration are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.1 - 2026-12-29
+
+### Fixed
+
+- The debug log no longer contains the email address, the user name and the API
+  credentials. Check logs from earlier versions before you share them.
+- Light channels turn on without a brightness, for example with the toggle in the
+  dashboard. They use the last brightness, or 100 % if it is not known.
+- The lowest brightness no longer turns a light channel off.
+
 ## 1.0.0 - 2026-12-24
 
 ### Added
