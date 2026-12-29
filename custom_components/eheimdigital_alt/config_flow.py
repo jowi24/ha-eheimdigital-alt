@@ -20,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import DOMAIN, LOGGER
+from .coordinator import MAIN_DEVICE_TIMEOUT
 
 CONFIG_SCHEMA = probatio.Schema(
     {
@@ -37,7 +38,30 @@ class EheimDigitalConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialize the config flow."""
         super().__init__()
         self.data: dict[str, Any] = {}
-        self.main_device_added_event = asyncio.Event()
+
+    async def _async_get_mac_address(self, host: str) -> str:
+        """Connect to the device and return the MAC address of the main device."""
+        main_device_added_event = asyncio.Event()
+        hub = EheimDigitalHub(
+            host=host,
+            session=async_get_clientsession(self.hass),
+            loop=self.hass.loop,
+            main_device_added_event=main_device_added_event,
+        )
+        try:
+            await hub.connect()
+            async with asyncio.timeout(MAIN_DEVICE_TIMEOUT):
+                # This event gets triggered when the first message is received from
+                # the device, it contains the data necessary to create the main device.
+                # This removes the race condition where the main device is accessed
+                # before the response from the device is parsed.
+                await main_device_added_event.wait()
+        finally:
+            await hub.close()
+        if TYPE_CHECKING:
+            # At this point the main device is always set
+            assert isinstance(hub.main, EheimDigitalDevice)
+        return hub.main.mac_address
 
     @override
     async def async_step_zeroconf(
@@ -48,31 +72,14 @@ class EheimDigitalConfigFlow(ConfigFlow, domain=DOMAIN):
 
         self._async_abort_entries_match(self.data)
 
-        hub = EheimDigitalHub(
-            host=host,
-            session=async_get_clientsession(self.hass),
-            loop=self.hass.loop,
-            main_device_added_event=self.main_device_added_event,
-        )
         try:
-            await hub.connect()
-
-            async with asyncio.timeout(2):
-                # This event gets triggered when the first message is received from
-                # the device, it contains the data necessary to create the main device.
-                # This removes the race condition where the main device is accessed
-                # before the response from the device is parsed.
-                await self.main_device_added_event.wait()
-                if TYPE_CHECKING:
-                    # At this point the main device is always set
-                    assert isinstance(hub.main, EheimDigitalDevice)
-                await hub.close()
+            mac_address = await self._async_get_mac_address(host)
         except ClientError, TimeoutError:
             return self.async_abort(reason="cannot_connect")
         except Exception:  # noqa: BLE001
             LOGGER.exception("Unknown exception occurred")
             return self.async_abort(reason="unknown")
-        await self.async_set_unique_id(hub.main.mac_address)
+        await self.async_set_unique_id(mac_address)
         self._abort_if_unique_id_configured(updates={CONF_HOST: host})
         return await self.async_step_discovery_confirm()
 
@@ -98,29 +105,10 @@ class EheimDigitalConfigFlow(ConfigFlow, domain=DOMAIN):
 
         self._async_abort_entries_match(user_input)
         errors: dict[str, str] = {}
-        hub = EheimDigitalHub(
-            host=user_input[CONF_HOST],
-            session=async_get_clientsession(self.hass),
-            loop=self.hass.loop,
-            main_device_added_event=self.main_device_added_event,
-        )
 
         try:
-            await hub.connect()
-
-            async with asyncio.timeout(2):
-                # This event gets triggered when the first message is received from
-                # the device, it contains the data necessary to create the main device.
-                # This removes the race condition where the main device is accessed
-                # before the response from the device is parsed.
-                await self.main_device_added_event.wait()
-                if TYPE_CHECKING:
-                    # At this point the main device is always set
-                    assert isinstance(hub.main, EheimDigitalDevice)
-                await self.async_set_unique_id(
-                    hub.main.mac_address, raise_on_progress=False
-                )
-                await hub.close()
+            mac_address = await self._async_get_mac_address(user_input[CONF_HOST])
+            await self.async_set_unique_id(mac_address, raise_on_progress=False)
         except ClientError, TimeoutError:
             errors["base"] = "cannot_connect"
         except Exception:  # noqa: BLE001
@@ -146,27 +134,10 @@ class EheimDigitalConfigFlow(ConfigFlow, domain=DOMAIN):
 
         self._async_abort_entries_match(user_input)
         errors: dict[str, str] = {}
-        hub = EheimDigitalHub(
-            host=user_input[CONF_HOST],
-            session=async_get_clientsession(self.hass),
-            loop=self.hass.loop,
-            main_device_added_event=self.main_device_added_event,
-        )
 
         try:
-            await hub.connect()
-
-            async with asyncio.timeout(2):
-                # This event gets triggered when the first message is received from
-                # the device, it contains the data necessary to create the main device.
-                # This removes the race condition where the main device is accessed
-                # before the response from the device is parsed.
-                await self.main_device_added_event.wait()
-                if TYPE_CHECKING:
-                    # At this point the main device is always set
-                    assert isinstance(hub.main, EheimDigitalDevice)
-                await self.async_set_unique_id(hub.main.mac_address)
-                await hub.close()
+            mac_address = await self._async_get_mac_address(user_input[CONF_HOST])
+            await self.async_set_unique_id(mac_address)
         except ClientError, TimeoutError:
             errors["base"] = "cannot_connect"
         except Exception:  # noqa: BLE001
