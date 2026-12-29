@@ -29,8 +29,8 @@ All notable changes to this integration are listed here. The format is based on
 ### Changed
 
 - **Breaking:** the integration is now called EHEIM Alt and uses the domain
-  `eheimdigital_alt`. Updating in place is not possible, see "Upgrading" in the
-  README.
+  `eheimdigital_alt`. Updating in place is not possible, see
+  [Upgrading](https://github.com/jowi24/ha-eheimdigital-alt/blob/v1.0.0/README.md#upgrading-from-versions-before-100).
 - **Breaking:** the system LED of the thermocontrol+e is a light instead of a
   number, so change automations and dashboards that use it. Other devices keep
   the number entity.

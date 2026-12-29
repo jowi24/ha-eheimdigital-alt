@@ -1,5 +1,9 @@
 # EHEIM Alt for Home Assistant
 
+[![HACS: Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/default)
+[![Latest release](https://img.shields.io/github/v/release/jowi24/ha-eheimdigital-alt)](https://github.com/jowi24/ha-eheimdigital-alt/releases/latest)
+[![Tests](https://github.com/jowi24/ha-eheimdigital-alt/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jowi24/ha-eheimdigital-alt/actions/workflows/tests.yml)
+
 A shared, maintained custom integration for EHEIM Digital devices. It is an
 alternative to the built-in **EHEIM Digital** integration and embeds the required
 EHEIM client library.
@@ -38,39 +42,24 @@ and [eheimdigital Codeberg PR #8](https://codeberg.org/autinerd/eheimdigital/pul
 
 ## Installation
 
-The integration needs Home Assistant 2026.11 or later. There, the built-in
+EHEIM Alt is part of the HACS default store. It needs Home Assistant 2026.11 or
+later, where the built-in
 [Marketplace](https://www.home-assistant.io/integrations/marketplace/) replaces
-HACS.
+HACS and shows the same repositories.
 
-1. Go to **Settings > Marketplace**.
-2. In the upper-right corner, select **Add from link**. If Home Assistant asks for
-   it, connect your GitHub account.
-3. Under **GitHub link**, enter
-   `https://github.com/jowi24/ha-eheimdigital-alt` and select **Add**.
-4. Open **EHEIM Alt** in the list and select **Install**.
-5. Restart Home Assistant if it asks for it.
-6. Add **EHEIM Alt** through
-   **Settings > Devices & services > Add integration**.
+[![Open EHEIM Alt in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jowi24&repository=ha-eheimdigital-alt&category=integration)
+
+1. Select the button above, or go to **Settings > Marketplace** and search for
+   **EHEIM Alt**.
+2. Select **Install**.
+3. Restart Home Assistant if it asks for it.
+4. Add **EHEIM Alt** under **Settings > Devices & services > Add integration**.
+   Home Assistant can also discover the device in your network.
 
 The integration uses the separate domain `eheimdigital_alt`, so it can be
 installed next to the built-in **EHEIM Digital** integration. Do not configure
 both against the same EHEIM hub at the same time: each maintains its own
 WebSocket connection.
-
-## Upgrading from versions before 1.0.0
-
-The domain changed from `eheimdigital_ledcontrol` to `eheimdigital_alt`. HACS and
-the Home Assistant Marketplace cannot update across this change, and the settings
-are not migrated:
-
-1. Note the entity IDs that your automations and dashboards use.
-2. Under **Settings > Devices & services**, delete
-   **EHEIM Digital LEDcontrol+**.
-3. Uninstall **EHEIM Digital LEDcontrol+** in HACS or the Marketplace.
-4. Install **EHEIM Alt** as described above, restart Home Assistant and add the
-   integration.
-5. Rename the new entities to the old entity IDs, or change your automations and
-   dashboards.
 
 ## Development
 
