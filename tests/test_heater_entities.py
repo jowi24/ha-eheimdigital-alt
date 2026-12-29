@@ -405,6 +405,83 @@ def test_late_light_controller_is_added_once(env: Env) -> None:
     asyncio.run(run())
 
 
+def test_light_channel(env: Env) -> None:
+    """A light channel turns on without a brightness and with the lowest one."""
+    light = "00:00:00:00:00:04"
+    env.heater.mesh_packets = [
+        {
+            **USRDTA,
+            "from": light,
+            "name": "Light",
+            "version": 3,
+            "tankconfig": '["FRESH_PLANTS"]',
+            "power": '["34"]',
+        }
+    ]
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            hub = env.entry.runtime_data.hub
+            sent: list[dict] = []
+            send_packet = hub.send_packet
+
+            async def receive(title: str, **data: object) -> None:
+                await hub.parse_message({
+                    "title": title,
+                    "from": light,
+                    "to": "USER",
+                    **data,
+                })
+                await env.settle()
+
+            async def record(packet: dict) -> None:
+                if packet["to"] == light and packet["title"] in {"CCV-SL", "MAN_MODE"}:
+                    sent.append(packet)
+                await send_packet(packet)
+
+            env.monkeypatch.setattr(hub, "send_packet", record)
+
+            async def call(service: str, **data: object) -> list[int]:
+                """Call a service and return the levels sent to the device."""
+                sent.clear()
+                await env.hass.services.async_call(
+                    "light", service, {"entity_id": entity_id, **data}, blocking=True
+                )
+                levels = [p["currentValues"][0] for p in sent if "currentValues" in p]
+                if levels:
+                    await receive("CLOCK", mode="MAN_MODE")
+                    await receive("CCV", currentValues=[levels[-1], 0, 0])
+                return levels
+
+            # The day cycle is off for the night after it faded out.
+            await receive("CCV", currentValues=[1, 0, 0])
+            await receive("CLOCK", mode="DAYCL_MODE")
+            for title in ("CLOUD", "MOON", "ACCLIMATE"):
+                await receive(title)
+            await receive("CCV", currentValues=[0, 0, 0])
+            entity_id = env.registry.async_get_entity_id("light", DOMAIN, f"{light}_0")
+            assert env.hass.states.get(entity_id).state == "off"
+            assert await call("turn_on") == [100]
+            assert env.hass.states.get(entity_id).state == "on"
+
+            assert await call("turn_on", brightness_pct=30) == [30]
+            assert await call("turn_on") == []
+            assert await call("turn_off") == [0]
+            assert env.hass.states.get(entity_id).state == "off"
+            assert await call("toggle") == [30]
+            assert await call("turn_on", brightness=1) == [1]
+            assert env.hass.states.get(entity_id).state == "on"
+
+            # Turned off during the day cycle, it comes back with that level.
+            await receive("CLOCK", mode="DAYCL_MODE")
+            await receive("CCV", currentValues=[60, 0, 0])
+            assert await call("turn_off") == [0]
+            assert await call("turn_on") == [60]
+
+    asyncio.run(run())
+
+
 def test_diagnostics_are_redacted(env: Env) -> None:
     """The diagnostics do not contain the email address or credentials."""
     private = {

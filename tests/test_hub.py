@@ -1,8 +1,10 @@
 """Tests for the handling of USRDTA packets."""
 
 import asyncio
+import logging
 from unittest.mock import AsyncMock, Mock
 
+import pytest
 from lib.hub import EheimDigitalHub
 
 MAC = "00:00:00:00:00:02"
@@ -47,3 +49,37 @@ def test_set_sys_led_requests_new_state() -> None:
     sent, request = (call.args[0] for call in hub.send_packet.await_args_list)
     assert sent == {**USRDTA, "sysLED": 20, "to": MAC, "from": "USER"}
     assert request == {"title": "GET_USRDTA", "to": MAC, "from": "USER"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},
+        {"from": None},
+        {"from": "USER"},
+        {"title": None},
+        {"title": "MESH_NETWORK", "clientList": []},
+        {"title": "OTHER"},
+    ],
+)
+def test_debug_log_is_redacted(caplog: pytest.LogCaptureFixture, changes: dict) -> None:
+    """No kind of packet writes the email address or credentials to the log."""
+    hub = create_hub()
+    private = {
+        "emailAddr": "private-email",
+        "usrName": "private-user",
+        "api_usrName": "private-api-user",
+        "api_password": "private-api-password",
+    }
+    packet = {**USRDTA, **private, **changes}
+    packet = {key: value for key, value in packet.items() if value is not None}
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(hub.parse_message(packet))
+
+    assert "private-" not in caplog.text
+    assert caplog.text.count("**REDACTED**") == len(private)
+    assert "Aquarium" in caplog.text
+    if not changes:
+        # Only the log is redacted, the device needs the values.
+        assert hub.devices[MAC].usrdta["api_password"] == "private-api-password"

@@ -76,13 +76,51 @@ async def async_setup_entry(
     async_setup_device_entities(coordinator.complete_devices)
 
 
-class EheimDigitalClassicLEDControlLight(
-    EheimDigitalEntity[EheimDigitalClassicLEDControl], LightEntity
-):
-    """Represent a EHEIM Digital classicLEDcontrol light."""
+class EheimDigitalLevelLight(LightEntity, RestoreEntity):
+    """Represent a light that the device only knows as a level from 0 to 100.
+
+    The device does not know the level of a light that is off, so keep the last
+    one to be able to turn the light on again.
+    """
 
     _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
     _attr_color_mode = ColorMode.BRIGHTNESS
+
+    _last_level: int | None = None
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Restore the last level if it is not known yet."""
+        await super().async_added_to_hass()
+        if (
+            self._last_level is None
+            and (data := await self.async_get_last_extra_data()) is not None
+        ):
+            self._last_level = data.as_dict().get("last_level")
+
+    @property
+    @override
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        """Return the last level to store."""
+        return RestoredExtraData({"last_level": self._last_level})
+
+    def _level_to_turn_on(self, **kwargs: Any) -> int | None:
+        """Return the level to set, or None if the light is already on."""
+        if ATTR_BRIGHTNESS in kwargs:
+            # Level 0 would turn the light off.
+            return max(
+                1, round(brightness_to_value(BRIGHTNESS_SCALE, kwargs[ATTR_BRIGHTNESS]))
+            )
+        if self._attr_is_on:
+            return None
+        return self._last_level or 100
+
+
+class EheimDigitalClassicLEDControlLight(
+    EheimDigitalEntity[EheimDigitalClassicLEDControl], EheimDigitalLevelLight
+):
+    """Represent a EHEIM Digital classicLEDcontrol light."""
+
     _attr_effect_list = [EFFECT_DAYCL_MODE]
     _attr_supported_features = LightEntityFeature.EFFECT
     _attr_translation_key = "channel"
@@ -113,16 +151,14 @@ class EheimDigitalClassicLEDControlLight(
         if ATTR_EFFECT in kwargs:
             await self._device.set_light_mode(EFFECT_TO_LIGHT_MODE[kwargs[ATTR_EFFECT]])
             return
-        if ATTR_BRIGHTNESS in kwargs:
-            await self._device.turn_on(
-                int(brightness_to_value(BRIGHTNESS_SCALE, kwargs[ATTR_BRIGHTNESS])),
-                self._channel,
-            )
+        if (level := self._level_to_turn_on(**kwargs)) is not None:
+            await self._device.turn_on(level, self._channel)
 
     @exception_handler
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light."""
+        self._last_level = self._device.light_level[self._channel] or self._last_level
         await self._device.turn_off(self._channel)
 
     @override
@@ -135,26 +171,20 @@ class EheimDigitalClassicLEDControlLight(
             if light_level is not None
             else None
         )
-        self._attr_effect = (
-            EFFECT_DAYCL_MODE
-            if self._device.light_mode == LightMode.DAYCL_MODE
-            else EFFECT_OFF
-        )
+        is_day_cycle = self._device.light_mode == LightMode.DAYCL_MODE
+        self._attr_effect = EFFECT_DAYCL_MODE if is_day_cycle else EFFECT_OFF
+        # The day cycle fades out at sunset, so its last level can be close to 0.
+        if light_level and not is_day_cycle:
+            self._last_level = light_level
 
 
 class EheimDigitalSystemLEDLight(
-    EheimDigitalEntity[EheimDigitalDevice], LightEntity, RestoreEntity
+    EheimDigitalEntity[EheimDigitalDevice], EheimDigitalLevelLight
 ):
     """Represent the system LED of an EHEIM Digital device."""
 
-    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
-    _attr_color_mode = ColorMode.BRIGHTNESS
     _attr_entity_category = EntityCategory.CONFIG
     _attr_translation_key = "system_led"
-
-    # The device only knows a level from 0 to 100, so keep the last level that was
-    # not 0 to be able to turn the LED on again.
-    _last_level: int | None = None
 
     def __init__(
         self, coordinator: EheimDigitalUpdateCoordinator, device: EheimDigitalDevice
@@ -164,35 +194,12 @@ class EheimDigitalSystemLEDLight(
         self._attr_unique_id = f"{self._device_address}_system_led"
         self._async_update_attrs()
 
-    @override
-    async def async_added_to_hass(self) -> None:
-        """Restore the last level if the LED is off."""
-        await super().async_added_to_hass()
-        if (
-            self._last_level is None
-            and (data := await self.async_get_last_extra_data()) is not None
-        ):
-            self._last_level = data.as_dict().get("last_level")
-
-    @property
-    @override
-    def extra_restore_state_data(self) -> ExtraStoredData:
-        """Return the last level to store."""
-        return RestoredExtraData({"last_level": self._last_level})
-
     @exception_handler
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the LED."""
-        if ATTR_BRIGHTNESS in kwargs:
-            level = max(
-                1, round(brightness_to_value(BRIGHTNESS_SCALE, kwargs[ATTR_BRIGHTNESS]))
-            )
-        elif self._attr_is_on:
-            return
-        else:
-            level = self._last_level or 100
-        await self._device.set_sys_led(level)
+        if (level := self._level_to_turn_on(**kwargs)) is not None:
+            await self._device.set_sys_led(level)
 
     @exception_handler
     @override

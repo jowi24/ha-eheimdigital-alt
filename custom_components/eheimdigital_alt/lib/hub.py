@@ -34,6 +34,16 @@ if TYPE_CHECKING:
 
 _LOGGER = getLogger(__package__)
 
+PRIVATE_KEYS = frozenset({"emailAddr", "usrName", "api_usrName", "api_password"})
+
+
+def redact(msg: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of a packet that is safe to log."""
+    return {
+        key: "**REDACTED**" if key in PRIVATE_KEYS and value else value
+        for key, value in msg.items()
+    }
+
 
 class EheimDigitalHub:
     """Represent a Eheim Digital hub."""
@@ -197,20 +207,22 @@ class EheimDigitalHub:
     async def parse_message(self, msg: dict[str, Any]) -> None:
         """Parse a received message."""
         if "from" not in msg:
-            _LOGGER.debug("Received message without 'from' property: %s", msg)
+            _LOGGER.debug("Received message without 'from' property: %s", redact(msg))
             return
         if "USER" in msg["from"]:
-            _LOGGER.debug("Received message from other user: %s", msg)
+            _LOGGER.debug("Received message from other user: %s", redact(msg))
             return
         if "title" not in msg:
-            _LOGGER.debug("Received message without 'title' property: %s", msg)
+            _LOGGER.debug(
+                "Received message without 'title' property: %s", redact(msg)
+            )
             return
         match msg["title"]:
             case MsgTitle.MESH_NETWORK:
-                _LOGGER.debug("Received mesh network packet: %s", msg)
+                _LOGGER.debug("Received mesh network packet: %s", redact(msg))
                 await self.parse_mesh_network(MeshNetworkPacket(**msg))
             case MsgTitle.USRDTA:
-                _LOGGER.debug("Received usrdta packet: %s", msg)
+                _LOGGER.debug("Received usrdta packet: %s", redact(msg))
                 await self.parse_usrdta(UsrDtaPacket(**msg))
                 if self.receive_callback:
                     if self._receive_callback_with_args:
@@ -222,7 +234,7 @@ class EheimDigitalHub:
                     "Received packet %s for device %s: %s",
                     msg["title"],
                     msg["from"],
-                    msg,
+                    redact(msg),
                 )
                 if "from" in msg and msg["from"] in self.devices:
                     await self.devices[msg["from"]].parse_message(msg)
