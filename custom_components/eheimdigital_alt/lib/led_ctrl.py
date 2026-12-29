@@ -28,8 +28,14 @@ class EheimDigitalLEDControl(EheimDigitalClassicLEDControl):
 
     @property
     def number_of_channels(self) -> int:
-        """Return the number of configured controller channels."""
-        return len(self.tankconfig)
+        """Return the number of channels.
+
+        The tank configuration does not tell it: a lamp with the channels white, warm
+        white and blue has only the entry FRESH_PLANTS.
+        """
+        if self.ccv is None:
+            raise EheimDigitalDataMissingError
+        return len(self.ccv["currentValues"])
 
     @property
     @override
@@ -37,10 +43,7 @@ class EheimDigitalLEDControl(EheimDigitalClassicLEDControl):
         """Return the current light level of the channels."""
         if self.ccv is None:
             raise EheimDigitalDataMissingError
-        return tuple(
-            self.ccv["currentValues"][channel] if self.tankconfig[channel] else None
-            for channel in range(self.number_of_channels)
-        )
+        return tuple(self.ccv["currentValues"])
 
     @property
     @override
@@ -52,7 +55,7 @@ class EheimDigitalLEDControl(EheimDigitalClassicLEDControl):
             self.power[channel] * self.ccv["currentValues"][channel]
             if self.tankconfig[channel]
             else None
-            for channel in range(self.number_of_channels)
+            for channel in range(len(self.tankconfig))
         )
 
     @override

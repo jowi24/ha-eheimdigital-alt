@@ -366,7 +366,12 @@ def test_old_led_number_is_removed(env: Env) -> None:
 def test_late_light_controller_is_added_once(env: Env) -> None:
     """A light controller gets its entities once, after it has sent all its data."""
     light = "00:00:00:00:00:04"
-    entities = (("light", f"{light}_0"), ("number", f"{light}_3_system_led"))
+    entities = (
+        ("light", f"{light}_0"),
+        ("light", f"{light}_1"),
+        ("light", f"{light}_2"),
+        ("number", f"{light}_3_system_led"),
+    )
     env.heater.mesh_packets = [
         {
             **USRDTA,
@@ -478,6 +483,85 @@ def test_light_channel(env: Env) -> None:
             await receive("CCV", currentValues=[60, 0, 0])
             assert await call("turn_off") == [0]
             assert await call("turn_on") == [60]
+
+    asyncio.run(run())
+
+
+def test_light_channels_are_independent(env: Env) -> None:
+    """A lamp with several channels has one light for each of them."""
+    light = "00:00:00:00:00:04"
+    env.heater.mesh_packets = [
+        {
+            **USRDTA,
+            "from": light,
+            "name": "Light",
+            "version": 3,
+            # One lamp with the channels white, warm white and blue.
+            "tankconfig": '["FRESH_PLANTS"]',
+            "power": '["34"]',
+        }
+    ]
+
+    async def run() -> None:
+        async with env:
+            await env.setup()
+            hub = env.entry.runtime_data.hub
+            sent: list[list[int]] = []
+            send_packet = hub.send_packet
+
+            async def receive(title: str, **data: object) -> None:
+                await hub.parse_message({
+                    "title": title,
+                    "from": light,
+                    "to": "USER",
+                    **data,
+                })
+                await env.settle()
+
+            async def record(packet: dict) -> None:
+                if packet["title"] == "CCV-SL":
+                    sent.append(list(packet["currentValues"]))
+                await send_packet(packet)
+
+            env.monkeypatch.setattr(hub, "send_packet", record)
+
+            for title in ("CLOUD", "MOON", "ACCLIMATE"):
+                await receive(title)
+            await receive("CLOCK", mode="DAYCL_MODE")
+            await receive("CCV", currentValues=[80, 80, 71])
+            channels = [
+                env.registry.async_get_entity_id("light", DOMAIN, f"{light}_{channel}")
+                for channel in range(3)
+            ]
+            assert None not in channels
+            assert not env.registry.async_get_entity_id("light", DOMAIN, f"{light}_3")
+
+            async def call(service: str, target: list[str], **data: object) -> None:
+                """Call a service and answer with the new levels."""
+                sent.clear()
+                await env.hass.services.async_call(
+                    "light", service, {"entity_id": target, **data}, blocking=True
+                )
+                await receive("CLOCK", mode="MAN_MODE")
+                await receive("CCV", currentValues=list(sent[-1]))
+
+            def states() -> list[str]:
+                return [env.hass.states.get(channel).state for channel in channels]
+
+            # One channel leaves the others as they are.
+            await call("turn_off", [channels[1]])
+            assert sent == [[80, 0, 71]]
+            assert states() == ["on", "off", "on"]
+            await call("turn_on", [channels[2]], brightness_pct=10)
+            assert sent == [[80, 0, 10]]
+
+            # All channels in one call, each one with its own last brightness.
+            await call("turn_off", channels)
+            assert sent[-1] == [0, 0, 0]
+            assert states() == ["off", "off", "off"]
+            await call("turn_on", channels)
+            assert sent[-1] == [80, 80, 10]
+            assert states() == ["on", "on", "on"]
 
     asyncio.run(run())
 

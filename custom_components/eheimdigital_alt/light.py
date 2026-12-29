@@ -57,18 +57,17 @@ async def async_setup_entry(
             if isinstance(device, EheimDigitalClassicLEDControl):
                 if device.is_missing_data:
                     continue
-                channel_count = (
-                    device.number_of_channels
+                channels = (
+                    range(device.number_of_channels)
                     if isinstance(device, EheimDigitalLEDControl)
-                    else 2
+                    else [
+                        channel for channel in range(2) if device.tankconfig[channel]
+                    ]
                 )
-                for channel in range(channel_count):
-                    if len(device.tankconfig[channel]) > 0:
-                        entities.append(
-                            EheimDigitalClassicLEDControlLight(
-                                coordinator, device, channel
-                            )
-                        )
+                entities.extend(
+                    EheimDigitalClassicLEDControlLight(coordinator, device, channel)
+                    for channel in channels
+                )
 
         async_add_entities(entities)
 
